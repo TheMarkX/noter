@@ -1,3 +1,4 @@
+import 'package:noter/services/file_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class FavoritesService {
@@ -6,8 +7,19 @@ class FavoritesService {
   Future<SharedPreferences> get _prefs async => SharedPreferences.getInstance();
 
   Future<List<String>> getFavorites() async {
-    final prefs = await _prefs;
-    return prefs.getStringList(_key) ?? [];
+    final prefs = await SharedPreferences.getInstance();
+
+    final favorites = prefs.getStringList("favorites") ?? [];
+
+    final files = await FileService().getNotes();
+
+    final validFavorites = favorites
+        .where((fav) => files.contains(fav))
+        .toList();
+
+    await prefs.setStringList("favorites", validFavorites);
+
+    return validFavorites;
   }
 
   Future<bool> isFavorite(String noteName) async {
