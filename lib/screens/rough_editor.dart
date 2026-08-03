@@ -33,6 +33,145 @@ class _RoughEditorState extends State<RoughEditor> {
     controller.text = text;
   }
 
+  void _showFormattingGuide() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) {
+        return SizedBox(
+          height: MediaQuery.of(context).size.height * 0.75,
+          child: ListView(
+            padding: const EdgeInsets.all(20),
+            children: const [
+              Text(
+                "Quick Guide",
+                style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+              ),
+
+              SizedBox(height: 20),
+
+              Text(
+                "Headings & Lists",
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+
+              SizedBox(height: 10),
+
+              SelectableText(
+                "Type                         Result\n"
+                "────────────────────────────────────\n"
+                "Chapter\n"
+                "(blank line)          → Heading\n\n"
+                "Apple\n"
+                "Banana\n"
+                "Carrot                → Bullet list\n\n"
+                "Long wrapped paragraph\n"
+                "without pressing Enter\n"
+                "                      → Paragraph",
+                style: TextStyle(fontFamily: "monospace", height: 1.5),
+              ),
+
+              SizedBox(height: 25),
+
+              Text(
+                "Special Lines",
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+
+              SizedBox(height: 10),
+
+              SelectableText(
+                "= Definition          → 📖 Definition\n"
+                "! Important           → ⚠ Important\n"
+                "? Question            → ❓ Question\n"
+                "// Comment            → 💬 Comment\n"
+                "=> Code               → Code block\n"
+                "/p                    → New PDF page\n"
+                "[ ] Task              → Checkbox\n"
+                "[x] Task              → Completed checkbox",
+                style: TextStyle(fontFamily: "monospace", height: 1.5),
+              ),
+
+              SizedBox(height: 25),
+
+              Text(
+                "Inline Formatting",
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+
+              SizedBox(height: 10),
+
+              SelectableText(
+                "*bold*                → Bold\n"
+                "_italic_              → Italic\n"
+                "~strike~              → Strikethrough\n"
+                "`code`                → Inline code\n"
+                "==text==              → Bold (highlight)\n"
+                "^(text)               → Superscript\n"
+                "_(text)               → Subscript",
+                style: TextStyle(fontFamily: "monospace", height: 1.5),
+              ),
+
+              SizedBox(height: 25),
+
+              Text(
+                "Symbols",
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+
+              SizedBox(height: 10),
+
+              SelectableText(
+                "->        →\n"
+                "<-        ←\n"
+                "<=>       ⇔\n"
+                "<=        ⇐",
+                style: TextStyle(fontFamily: "monospace", height: 1.5),
+              ),
+
+              SizedBox(height: 25),
+
+              Text(
+                "Greek Letters",
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+
+              SizedBox(height: 10),
+
+              SelectableText(
+                r"\alpha   → α"
+                "\n"
+                r"\beta    → β"
+                "\n"
+                r"\gamma   → γ"
+                "\n"
+                r"\delta   → δ"
+                "\n"
+                r"\epsilon → ε"
+                "\n"
+                r"\theta   → θ"
+                "\n"
+                r"\lambda  → λ"
+                "\n"
+                r"\mu      → μ"
+                "\n"
+                r"\pi      → π"
+                "\n"
+                r"\sigma   → σ"
+                "\n"
+                r"\omega   → ω",
+                style: TextStyle(fontFamily: "monospace", height: 1.5),
+              ),
+
+              SizedBox(height: 30),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   Future<void> renameFile() async {
     final baseName = fileService.getBaseName(currentFileName);
 
@@ -110,6 +249,11 @@ class _RoughEditorState extends State<RoughEditor> {
         ),
         actions: [
           IconButton(
+            tooltip: "Formatting guide",
+            onPressed: () => _showFormattingGuide(),
+            icon: const Icon(Icons.help),
+          ),
+          IconButton(
             onPressed: isSaving ? null : saveFile,
             icon: isSaving
                 ? const SizedBox(
@@ -117,7 +261,7 @@ class _RoughEditorState extends State<RoughEditor> {
                     height: 20,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : const Icon(Icons.save),
+                : const Icon(Icons.check),
           ),
         ],
       ),

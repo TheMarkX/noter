@@ -10,7 +10,7 @@ Future<bool> showDeleteDialog(
           return AlertDialog(
             title: const Text("Delete Note"),
             content: Text(
-              'Delete "$fileName"?\n\nBoth the rough and notes files will be deleted.',
+              'Delete "$fileName"?\nThis action cannot be undone.',
             ),
             actions: [
               TextButton(

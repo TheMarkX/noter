@@ -1,32 +1,23 @@
-# ==========================
 # Operating System
-# ==========================
 .DS_Store
 Thumbs.db
 
-# ==========================
 # Logs & Temporary Files
-# ==========================
 *.log
 *.tmp
 *.swp
 *.pyc
 *.class
 
-# ==========================
 # IDEs
-# ==========================
 .idea/
 *.iml
 *.ipr
 *.iws
 
-# Uncomment if you don't want to share VS Code settings
-# .vscode/
+.vscode/
 
-# ==========================
 # Flutter / Dart
-# ==========================
 .dart_tool/
 .flutter-plugins-dependencies
 .pub/
@@ -37,9 +28,7 @@ coverage/
 **/doc/api/
 **/ios/Flutter/.last_build_id
 
-# ==========================
 # Android Build Outputs
-# ==========================
 android/app/debug/
 android/app/profile/
 android/app/release/
@@ -48,20 +37,14 @@ android/app/release/
 *.apk
 *.aab
 
-# ==========================
 # Symbolication & Obfuscation
-# ==========================
 app.*.symbols
 app.*.map.json
 
-# ==========================
 # Swift / Apple
-# ==========================
 .swiftpm/
 
-# ==========================
 # Miscellaneous
-# ==========================
 .atom/
 .build/
 .buildlog/

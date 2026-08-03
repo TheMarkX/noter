@@ -38,7 +38,7 @@ class MarkdownFormatter {
 
       current = _formatInline(current);
 
-      // ---------- Standalone Special Blocks ----------
+      // Standalone Special Blocks
 
       final special = _formatSpecialBlock(current);
 
@@ -66,7 +66,7 @@ class MarkdownFormatter {
         }
       }
 
-      // ---------- Heading ----------
+      // Heading
 
       final nextIsBlank = i < lines.length - 1 && lines[i + 1].trim().isEmpty;
 
@@ -76,9 +76,7 @@ class MarkdownFormatter {
         continue;
       }
 
-      // ---------- Bullet Block ----------
-
-      // ---------- Bullet Block ----------
+      // Bullet Block
 
       while (i < lines.length &&
           lines[i].trim().isNotEmpty &&
@@ -221,15 +219,12 @@ class MarkdownFormatter {
     // Inline code
     text = text.replaceAllMapped(RegExp(r'`(.+?)`'), (m) => '`${m.group(1)}`');
 
-    // Arrows (longest first)
+    // Arrows
     text = text.replaceAll("<=>", "⇔");
     text = text.replaceAll("<->", "↔");
     text = text.replaceAll("<=", "⇐");
     text = text.replaceAll("->", "→");
     text = text.replaceAll("<-", "←");
-
-    // Don't include this if => already means Formula Block
-    // text = text.replaceAll("=>", "⇒");
 
     const greek = {
       r'\alpha': 'α',

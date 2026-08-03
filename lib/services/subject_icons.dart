@@ -21,6 +21,8 @@ class SubjectEmoji {
     "computing": "💻",
     "data science": "📊",
     "analysis": "📈",
+    "idea": "💡",
+    "ideas": "💡",
     "statistics": "📊",
     "biostatistics": "📊",
     "bioinformatics": "🧬",
