@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../models/formatting_template.dart';
 import '../services/favourites_service.dart';
 import '../services/file_service.dart';
+import '../services/formatting_template_service.dart';
 
 import '../widgets/delete_dialog.dart';
+import '../widgets/formatting_template_dialog.dart';
 import '../widgets/note_tile.dart';
 import '../widgets/rename_dialog.dart';
 
@@ -21,6 +24,9 @@ class _DashboardState extends State<Dashboard> {
   final FileService _fileService = FileService();
   final FavoritesService _favorites = FavoritesService();
 
+  final FormattingTemplateService _templateService =
+      FormattingTemplateService();
+
   late Future<List<String>> _notesFuture;
 
   List<String> _favoriteNotes = [];
@@ -31,7 +37,6 @@ class _DashboardState extends State<Dashboard> {
   @override
   void initState() {
     super.initState();
-
     _notesFuture = _loadNotes();
   }
 
@@ -40,33 +45,31 @@ class _DashboardState extends State<Dashboard> {
   // ------------------------------------------------------------
 
   Future<List<String>> _loadNotes() async {
-    try {
-      final favorites = await _favorites.getFavorites();
-      final notes = await _fileService.getNotes();
+    final favorites = await _favorites.getFavorites();
+    final notes = await _fileService.getNotes();
 
-      final dates = await Future.wait(
-        notes.map((noteName) => _fileService.getLastModified('$noteName.md')),
-      );
+    final dates = await Future.wait(
+      notes.map((noteName) => _fileService.getLastModified('$noteName.md')),
+    );
 
-      final Map<String, DateTime> editDates = Map.fromIterables(notes, dates);
+    final editDates = Map<String, DateTime>.fromIterables(notes, dates);
 
-      if (mounted) {
-        setState(() {
-          _favoriteNotes = favorites;
-          _lastEditedDates = editDates;
-        });
-      }
-
-      return notes;
-    } catch (e) {
-      rethrow;
+    if (mounted) {
+      setState(() {
+        _favoriteNotes = favorites;
+        _lastEditedDates = editDates;
+      });
     }
+
+    return notes;
   }
 
   Future<void> _refreshNotes() async {
     setState(() {
       _notesFuture = _loadNotes();
     });
+
+    await _notesFuture;
   }
 
   // ------------------------------------------------------------
@@ -85,6 +88,17 @@ class _DashboardState extends State<Dashboard> {
   // ------------------------------------------------------------
 
   Future<void> _updateRenamedNote(String oldName, String newName) async {
+    if (oldName == newName) return;
+
+    // Move the template assignment to the renamed note.
+    await _templateService.renameNoteAssignment(
+      oldNoteKey: '$oldName.md',
+      newNoteKey: '$newName.md',
+    );
+
+    // Keep favorites synchronized.
+    await _favorites.rename(oldName, newName);
+
     final currentNotes = await _notesFuture;
 
     if (!mounted) return;
@@ -101,7 +115,10 @@ class _DashboardState extends State<Dashboard> {
 
     if (_favoriteNotes.contains(oldName)) {
       _favoriteNotes.remove(oldName);
-      _favoriteNotes.add(newName);
+
+      if (!_favoriteNotes.contains(newName)) {
+        _favoriteNotes.add(newName);
+      }
     }
 
     setState(() {
@@ -128,8 +145,13 @@ class _DashboardState extends State<Dashboard> {
   // ------------------------------------------------------------
 
   Future<void> _openNote(String noteName) async {
-    // Track the current name so multiple renames in one editing
-    // session always update the correct Dashboard entry.
+    // Old notes without an assignment automatically receive Academic.
+    final templateId = await _templateService.getTemplateIdForNote(
+      '$noteName.md',
+    );
+
+    if (!mounted) return;
+
     var currentDashboardName = noteName;
 
     await Navigator.push(
@@ -137,8 +159,10 @@ class _DashboardState extends State<Dashboard> {
       MaterialPageRoute(
         builder: (_) => NoteEditor(
           fileName: '$noteName.md',
-          onRenamed: (newName) {
-            _updateRenamedNote(currentDashboardName, newName);
+          templateId: templateId,
+          onRenamed: (newName) async {
+            await _updateRenamedNote(currentDashboardName, newName);
+
             currentDashboardName = newName;
           },
           onSaved: (fileName, modified) {
@@ -147,6 +171,10 @@ class _DashboardState extends State<Dashboard> {
         ),
       ),
     );
+
+    if (mounted) {
+      await _refreshNotes();
+    }
   }
 
   // ------------------------------------------------------------
@@ -165,33 +193,13 @@ class _DashboardState extends State<Dashboard> {
     final trimmedName = newName.trim();
 
     try {
+      // Rename the actual Markdown file first.
       await _fileService.rename(noteName, trimmedName);
-      await _favorites.rename(noteName, trimmedName);
+
+      // Update favorites, template assignment, and Dashboard state.
+      await _updateRenamedNote(noteName, trimmedName);
 
       if (!mounted) return;
-
-      final existingDate = _lastEditedDates.remove(noteName);
-
-      if (existingDate != null) {
-        _lastEditedDates[trimmedName] = existingDate;
-      }
-
-      if (_favoriteNotes.contains(noteName)) {
-        _favoriteNotes.remove(noteName);
-        _favoriteNotes.add(trimmedName);
-      }
-
-      final currentNotes = await _notesFuture;
-
-      final updatedNotes = currentNotes.map((note) {
-        return note == noteName ? trimmedName : note;
-      }).toList();
-
-      if (!mounted) return;
-
-      setState(() {
-        _notesFuture = Future.value(updatedNotes);
-      });
 
       ScaffoldMessenger.of(
         context,
@@ -217,6 +225,9 @@ class _DashboardState extends State<Dashboard> {
     try {
       await _fileService.delete(noteName);
       await _favorites.delete(noteName);
+
+      // Remove the note's template association.
+      await _templateService.removeNoteAssignment('$noteName.md');
 
       await _refreshNotes();
 
@@ -302,20 +313,28 @@ class _DashboardState extends State<Dashboard> {
 
   Future<void> _createNote() async {
     try {
-      final file = await _fileService.createNewNote();
+      // Choose the template BEFORE creating the Markdown file.
+      final FormattingTemplate? selectedTemplate =
+          await FormattingTemplateDialog.show(context);
 
-      if (!mounted) return;
+      if (!mounted || selectedTemplate == null) return;
+
+      // Create the note only after the user confirms a template.
+      final file = await _fileService.createNewNote();
 
       final name = file.uri.pathSegments.last.replaceFirst(
         RegExp(r'\.md$'),
         '',
       );
 
-      // Add the new note immediately so it exists in the Dashboard
-      // even if the editor is closed without entering any content.
-      final createdDate = await _fileService.getLastModified('$name.md');
+      // Save the template association using the Markdown filename.
+      await _templateService.assignTemplateToNote(
+        noteKey: '$name.md',
+        templateId: selectedTemplate.id,
+      );
 
-      if (!mounted) return;
+      // Get its creation/modification date.
+      final createdDate = await _fileService.getLastModified('$name.md');
 
       final currentNotes = await _notesFuture;
 
@@ -333,8 +352,10 @@ class _DashboardState extends State<Dashboard> {
         MaterialPageRoute(
           builder: (_) => NoteEditor(
             fileName: '$name.md',
-            onRenamed: (newName) {
-              _updateRenamedNote(currentDashboardName, newName);
+            templateId: selectedTemplate.id,
+            onRenamed: (newName) async {
+              await _updateRenamedNote(currentDashboardName, newName);
+
               currentDashboardName = newName;
             },
             onSaved: (fileName, modified) {
@@ -343,6 +364,10 @@ class _DashboardState extends State<Dashboard> {
           ),
         ),
       );
+
+      if (mounted) {
+        await _refreshNotes();
+      }
     } catch (e) {
       if (!mounted) return;
 
@@ -459,7 +484,6 @@ class _DashboardState extends State<Dashboard> {
                   },
                 ),
               ),
-
               if (filteredNotes.isEmpty)
                 const Expanded(
                   child: Center(

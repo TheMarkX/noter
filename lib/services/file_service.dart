@@ -83,7 +83,9 @@ class FileService {
       _validateNoteName(name);
 
       final unifiedFile = File('${directory.path}/$name.md');
+
       final roughFile = File('${directory.path}/$name.rough.md');
+
       final notesFile = File('${directory.path}/$name.notes.md');
 
       if (!await unifiedFile.exists()) {
@@ -240,6 +242,7 @@ class FileService {
     final directory = await _getDirectory();
 
     final oldFile = File('${directory.path}/$oldName.md');
+
     final newFile = File('${directory.path}/$newName.md');
 
     if (!await oldFile.exists()) {

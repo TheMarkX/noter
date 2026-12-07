@@ -2,25 +2,26 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_markdown/flutter_markdown.dart';
+import 'package:noter/models/code_theme.dart';
 
+import '../models/formatting_template.dart';
 import '../models/recovery_draft.dart';
-// import '../models/save_status.dart';
 
 import '../services/autosave_service.dart';
 import '../services/file_service.dart';
-import '../services/favourites_service.dart';
-import '../services/share_service.dart';
+import '../services/formatting_template_service.dart';
 import '../services/pdf_service.dart';
 import '../services/settings_service.dart';
+import '../services/share_service.dart';
 
 import '../widgets/rename_dialog.dart';
-
-// import '../widgets/save_status_indicator.dart';
 
 enum UnsavedChangesAction { save, discard, cancel }
 
 class NoteEditor extends StatefulWidget {
   final String fileName;
+  final String templateId;
 
   // Called when the note is renamed.
   final ValueChanged<String>? onRenamed;
@@ -31,6 +32,7 @@ class NoteEditor extends StatefulWidget {
   const NoteEditor({
     super.key,
     required this.fileName,
+    required this.templateId,
     this.onRenamed,
     this.onSaved,
   });
@@ -40,39 +42,69 @@ class NoteEditor extends StatefulWidget {
 }
 
 class _NoteEditorState extends State<NoteEditor> {
+  // ------------------------------------------------------------
+  // SERVICES
+  // ------------------------------------------------------------
+
   final FileService fileService = FileService();
-  final FavoritesService favoritesService = FavoritesService();
+
   final ShareService shareService = ShareService();
+
   final PdfService pdfService = PdfService();
+
   final AutosaveService autosaveService = AutosaveService();
+
   final SettingsService settingsService = SettingsService.instance;
 
+  final FormattingTemplateService templateService = FormattingTemplateService();
+
+  // ------------------------------------------------------------
+  // CONTROLLERS
+  // ------------------------------------------------------------
+
   final TextEditingController controller = TextEditingController();
+
+  // ------------------------------------------------------------
+  // STATE
+  // ------------------------------------------------------------
 
   bool isLoading = true;
   bool isSaving = false;
   bool isExporting = false;
   bool isNavigatingBack = false;
   bool hasEditedContent = false;
+  bool isOutputView = false;
+
+  FormattingTemplate? formattingTemplate;
+  CodeTheme codeTheme = CodeTheme.dark;
 
   // Global autosave preference.
   bool get isAutosaveEnabled => settingsService.isAutosaveEnabled;
 
   int _recoveryRevision = 0;
 
-  // Current save status.
-  // SaveStatus saveStatus = SaveStatus.saved;
+  // ------------------------------------------------------------
+  // TIMERS
+  // ------------------------------------------------------------
 
-  // Debounce timers.
   Timer? _autosaveTimer;
   Timer? _recoveryTimer;
 
   static const Duration autosaveDelay = Duration(seconds: 1);
+
   static const Duration recoveryDelay = Duration(milliseconds: 400);
+
+  // ------------------------------------------------------------
+  // FILE INFORMATION
+  // ------------------------------------------------------------
 
   late String currentFileName;
 
   String get noteName => fileService.getBaseName(currentFileName);
+
+  // ------------------------------------------------------------
+  // INITIALIZATION
+  // ------------------------------------------------------------
 
   @override
   void initState() {
@@ -86,8 +118,23 @@ class _NoteEditorState extends State<NoteEditor> {
   }
 
   // ------------------------------------------------------------
-  // GLOBAL AUTOSAVE PREFERENCE
+  // LOAD FORMATTING TEMPLATE
   // ------------------------------------------------------------
+
+  Future<void> _loadFormattingTemplate() async {
+    final template = await templateService.getTemplateById(widget.templateId);
+
+    if (!mounted) return;
+
+    setState(() {
+      formattingTemplate = template;
+    });
+  }
+
+  // ------------------------------------------------------------
+  // UNSAVED CHANGES DIALOG
+  // ------------------------------------------------------------
+
   Future<UnsavedChangesAction> _showUnsavedChangesDialog() async {
     final result = await showDialog<UnsavedChangesAction>(
       context: context,
@@ -154,6 +201,10 @@ class _NoteEditorState extends State<NoteEditor> {
     return result ?? UnsavedChangesAction.cancel;
   }
 
+  // ------------------------------------------------------------
+  // GLOBAL AUTOSAVE PREFERENCE
+  // ------------------------------------------------------------
+
   void _onAutosavePreferenceChanged() {
     if (!mounted) return;
 
@@ -168,7 +219,6 @@ class _NoteEditorState extends State<NoteEditor> {
       _autosaveTimer?.cancel();
       _recoveryTimer?.cancel();
 
-      // Remove any existing recovery draft.
       autosaveService.deleteRecoveryDraft(currentFileName);
     }
   }
@@ -203,15 +253,20 @@ class _NoteEditorState extends State<NoteEditor> {
 
     await saveFile(showMessage: true);
   }
+
   // ------------------------------------------------------------
   // LOAD NOTE AND RECOVERY
   // ------------------------------------------------------------
 
   Future<void> loadFile() async {
     try {
-      // Load the persisted application settings first.
       await settingsService.ready;
       await autosaveService.initialize();
+
+      // Load the selected formatting template.
+      await _loadFormattingTemplate();
+
+      if (!mounted) return;
 
       final text = await fileService.read(currentFileName);
 
@@ -220,7 +275,6 @@ class _NoteEditorState extends State<NoteEditor> {
       if (isAutosaveEnabled) {
         recoveryDraft = await autosaveService.getRecoveryDraft(currentFileName);
       } else {
-        // Never restore recovery drafts while autosave is disabled.
         await autosaveService.deleteRecoveryDraft(currentFileName);
       }
 
@@ -229,7 +283,6 @@ class _NoteEditorState extends State<NoteEditor> {
 
       if (recoveryDraft != null) {
         if (recoveryDraft.content == text) {
-          // The Markdown file already contains the recovered content.
           await autosaveService.deleteRecoveryDraft(currentFileName);
         } else {
           if (!mounted) return;
@@ -283,7 +336,6 @@ class _NoteEditorState extends State<NoteEditor> {
       });
 
       if (recovered) {
-        // Establish a new revision for the restored content.
         _recoveryRevision++;
 
         if (isAutosaveEnabled) {
@@ -314,6 +366,7 @@ class _NoteEditorState extends State<NoteEditor> {
 
   void _onTextChanged() {
     hasEditedContent = true;
+
     _recoveryRevision++;
 
     if (isAutosaveEnabled) {
@@ -322,6 +375,11 @@ class _NoteEditorState extends State<NoteEditor> {
     } else {
       _recoveryTimer?.cancel();
       _autosaveTimer?.cancel();
+    }
+
+    // Update editor state if necessary.
+    if (mounted) {
+      setState(() {});
     }
   }
 
@@ -362,9 +420,7 @@ class _NoteEditorState extends State<NoteEditor> {
 
     _autosaveTimer?.cancel();
 
-    _autosaveTimer = Timer(autosaveDelay, () {
-      _performAutosave();
-    });
+    _autosaveTimer = Timer(autosaveDelay, _performAutosave);
   }
 
   Future<void> _performAutosave() async {
@@ -383,7 +439,9 @@ class _NoteEditorState extends State<NoteEditor> {
   // ------------------------------------------------------------
 
   Future<bool> saveFile({bool showMessage = true}) async {
-    if (isSaving || isLoading || isExporting) return false;
+    if (isSaving || isLoading || isExporting) {
+      return false;
+    }
 
     final fileName = currentFileName;
     final content = controller.text;
@@ -393,7 +451,6 @@ class _NoteEditorState extends State<NoteEditor> {
 
     setState(() {
       isSaving = true;
-      // saveStatus = SaveStatus.saving;
     });
 
     bool saveSucceeded = false;
@@ -411,7 +468,6 @@ class _NoteEditorState extends State<NoteEditor> {
       if (!contentChangedDuringSave) {
         hasEditedContent = false;
 
-        // Recovery cleanup must not invalidate a successful save.
         try {
           await autosaveService.deleteRecoveryDraft(fileName);
         } catch (_) {
@@ -425,12 +481,6 @@ class _NoteEditorState extends State<NoteEditor> {
 
       widget.onSaved?.call(fileName, modified);
 
-      // setState(() {
-      //   saveStatus = contentChangedDuringSave
-      //       ? SaveStatus.unsaved
-      //       : SaveStatus.saved;
-      // });
-
       if (showMessage) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -442,7 +492,6 @@ class _NoteEditorState extends State<NoteEditor> {
 
       return true;
     } catch (_) {
-      // Preserve the latest content if the actual save fails.
       try {
         await autosaveService.saveRecoveryDraft(
           fileName,
@@ -455,10 +504,6 @@ class _NoteEditorState extends State<NoteEditor> {
 
       if (!mounted) return false;
 
-      setState(() {
-        // saveStatus = SaveStatus.error;
-      });
-
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('Failed to save')));
@@ -470,7 +515,6 @@ class _NoteEditorState extends State<NoteEditor> {
           isSaving = false;
         });
 
-        // The user may have continued typing during the save.
         if (saveSucceeded && contentChangedDuringSave && isAutosaveEnabled) {
           _scheduleRecoveryDraft();
           _scheduleAutosave();
@@ -496,10 +540,12 @@ class _NoteEditorState extends State<NoteEditor> {
 
     final trimmedName = newName.trim();
 
-    if (trimmedName.isEmpty || trimmedName == oldName) return;
+    if (trimmedName.isEmpty || trimmedName == oldName) {
+      return;
+    }
 
     try {
-      // Save pending editor changes before starting the rename transaction.
+      // Save pending changes before renaming.
       if (isAutosaveEnabled && hasEditedContent) {
         final saved = await saveFile(showMessage: false);
 
@@ -509,19 +555,16 @@ class _NoteEditorState extends State<NoteEditor> {
       final oldFileName = currentFileName;
       final newFileName = '$trimmedName.md';
 
-      // Prevent delayed timers from writing against the old filename.
       _autosaveTimer?.cancel();
       _recoveryTimer?.cancel();
 
-      // The service handles both Markdown and recovery-draft migration.
       if (isAutosaveEnabled) {
         await autosaveService.renameNoteWithRecovery(oldName, trimmedName);
       } else {
-        // Without autosave, rename the Markdown file directly and
-        // remove any stale recovery drafts associated with either name.
         await fileService.rename(oldName, trimmedName);
 
         await autosaveService.deleteRecoveryDraft(oldFileName);
+
         await autosaveService.deleteRecoveryDraft(newFileName);
       }
 
@@ -531,12 +574,11 @@ class _NoteEditorState extends State<NoteEditor> {
         currentFileName = newFileName;
       });
 
+      // Dashboard updates the template assignment when notified.
       widget.onRenamed?.call(trimmedName);
 
-      // Update favorites independently; a failure must not undo the rename.
-      try {
-        await favoritesService.rename(oldName, trimmedName);
-      } catch (_) {
+      // Update favorite metadata.
+      try {} catch (_) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
@@ -567,11 +609,48 @@ class _NoteEditorState extends State<NoteEditor> {
   }
 
   // ------------------------------------------------------------
+  // PREVIEW PDF
+  // ------------------------------------------------------------
+
+  Future<void> previewPdf() async {
+    if (isExporting || isSaving || isLoading || isNavigatingBack) {
+      return;
+    }
+
+    setState(() {
+      isExporting = true;
+    });
+
+    try {
+      await pdfService.previewPdf(
+        title: noteName,
+        markdown: controller.text,
+        template: formattingTemplate!,
+        codeTheme: codeTheme,
+      );
+    } catch (_) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Failed to preview PDF')));
+    } finally {
+      if (mounted) {
+        setState(() {
+          isExporting = false;
+        });
+      }
+    }
+  }
+
+  // ------------------------------------------------------------
   // EXPORT PDF
   // ------------------------------------------------------------
 
   Future<void> exportPdf() async {
-    if (isExporting || isSaving || isLoading) return;
+    if (isExporting || isSaving || isLoading || isNavigatingBack) {
+      return;
+    }
 
     // Save the Markdown note only when autosave is enabled.
     if (isAutosaveEnabled) {
@@ -591,7 +670,9 @@ class _NoteEditorState extends State<NoteEditor> {
       showDialog(
         context: context,
         barrierDismissible: false,
-        builder: (_) => const Center(child: CircularProgressIndicator()),
+        builder: (_) {
+          return const Center(child: CircularProgressIndicator());
+        },
       );
 
       loadingDialogShown = true;
@@ -599,6 +680,8 @@ class _NoteEditorState extends State<NoteEditor> {
       file = await pdfService.createPdf(
         title: noteName,
         markdown: controller.text,
+        template: formattingTemplate!,
+        codeTheme: codeTheme,
       );
 
       if (!mounted) return;
@@ -638,19 +721,6 @@ class _NoteEditorState extends State<NoteEditor> {
   }
 
   // ------------------------------------------------------------
-  // PRINT LAYOUT PLACEHOLDER
-  // ------------------------------------------------------------
-
-  void showPrintLayoutPlaceholder() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Print Layout is coming soon'),
-        duration: Duration(seconds: 1),
-      ),
-    );
-  }
-
-  // ------------------------------------------------------------
   // BACK NAVIGATION
   // ------------------------------------------------------------
 
@@ -667,14 +737,16 @@ class _NoteEditorState extends State<NoteEditor> {
 
       if (!mounted) return;
 
-      if (action == UnsavedChangesAction.cancel) return;
+      if (action == UnsavedChangesAction.cancel) {
+        return;
+      }
 
       if (action == UnsavedChangesAction.save) {
         final saved = await saveFile(showMessage: false);
 
         if (!saved || !mounted) return;
       }
-    } else if (isAutosaveEnabled) {
+    } else if (isAutosaveEnabled && hasEditedContent) {
       final saved = await saveFile(showMessage: false);
 
       if (!saved || !mounted) return;
@@ -708,19 +780,93 @@ class _NoteEditorState extends State<NoteEditor> {
   // ------------------------------------------------------------
   // BUILD
   // ------------------------------------------------------------
+  Widget _buildOutputView(FormattingTemplate template) {
+    // Dark reading palette
+    const backgroundColor = Color(0xFF121212);
+    const textColor = Color(0xFFE6E6E6);
+    const headingColor = Color(0xFFFFFFFF);
+    const mutedColor = Color(0xFFB0B0B0);
+    const codeBackgroundColor = Color(0xFF242424);
+    const codeTextColor = Color(0xFFCEB8FF);
+    const dividerColor = Color(0xFF383838);
+
+    return Container(
+      color: backgroundColor,
+      width: double.infinity,
+      child: SingleChildScrollView(
+        padding: EdgeInsets.all(template.pageMargin),
+        child: MarkdownBody(
+          data: controller.text,
+          selectable: true,
+          softLineBreak: true,
+          styleSheet: MarkdownStyleSheet(
+            // Normal text
+            p: template.bodyStyle.copyWith(
+              color: textColor,
+              height: template.lineHeight,
+            ),
+
+            // Headings
+            h1: template.h1Style.copyWith(color: headingColor),
+            h2: template.h2Style.copyWith(color: headingColor),
+            h3: template.h3Style.copyWith(color: headingColor),
+            h4: template.h4Style.copyWith(color: headingColor),
+            h5: template.h5Style.copyWith(color: headingColor),
+            h6: template.h6Style.copyWith(color: headingColor),
+
+            // Blockquotes
+            blockquote: TextStyle(
+              fontFamily: template.fontFamily,
+              fontSize: template.bodyFontSize,
+              color: mutedColor,
+              height: template.lineHeight,
+              fontStyle: FontStyle.italic,
+            ),
+
+            // Inline code
+            code: TextStyle(
+              fontFamily: 'monospace',
+              fontSize: template.bodyFontSize * 0.9,
+              color: codeTextColor,
+              backgroundColor: codeBackgroundColor,
+            ),
+
+            // Fenced code blocks
+            codeblockDecoration: BoxDecoration(
+              color: codeBackgroundColor,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            codeblockPadding: const EdgeInsets.all(12),
+
+            // Horizontal dividers
+            horizontalRuleDecoration: const BoxDecoration(
+              border: Border(top: BorderSide(color: dividerColor, width: 1)),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final isBusy = isLoading || isSaving || isExporting || isNavigatingBack;
 
+    final template = formattingTemplate;
+
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
+
         handleBack();
       },
       child: Scaffold(
+        backgroundColor: isOutputView ? const Color(0xFF121212) : null,
         appBar: AppBar(
+          backgroundColor: isOutputView ? const Color(0xFF121212) : null,
+
+          foregroundColor: isOutputView ? const Color(0xFFE6E6E6) : null,
           title: InkWell(
             borderRadius: BorderRadius.circular(8),
             onTap: isBusy ? null : renameFile,
@@ -730,7 +876,20 @@ class _NoteEditorState extends State<NoteEditor> {
             ),
           ),
           actions: [
-            // Show manual save button only when autosave is disabled.
+            IconButton(
+              tooltip: isOutputView ? 'Edit Markdown' : 'View formatted output',
+              onPressed: isBusy || template == null
+                  ? null
+                  : () {
+                      setState(() {
+                        isOutputView = !isOutputView;
+                      });
+                    },
+              icon: Icon(
+                isOutputView ? Icons.edit_outlined : Icons.article_outlined,
+              ),
+            ),
+            // Manual save button appears only when autosave is disabled.
             if (!isAutosaveEnabled)
               IconButton(
                 tooltip: 'Save note',
@@ -746,8 +905,8 @@ class _NoteEditorState extends State<NoteEditor> {
                     toggleAutosave();
                     break;
 
-                  case 'print_layout':
-                    showPrintLayoutPlaceholder();
+                  case 'preview':
+                    previewPdf();
                     break;
 
                   case 'export':
@@ -768,10 +927,10 @@ class _NoteEditorState extends State<NoteEditor> {
                   ),
                 ),
                 const PopupMenuItem(
-                  value: 'print_layout',
+                  value: 'preview',
                   child: ListTile(
-                    leading: Icon(Icons.print_outlined),
-                    title: Text('Print Layout'),
+                    leading: Icon(Icons.picture_as_pdf_outlined),
+                    title: Text('Preview PDF'),
                   ),
                 ),
                 const PopupMenuItem(
@@ -787,32 +946,25 @@ class _NoteEditorState extends State<NoteEditor> {
         ),
         body: isLoading
             ? const Center(child: CircularProgressIndicator())
+            : isOutputView && template != null
+            ? _buildOutputView(template)
             : Padding(
                 padding: const EdgeInsets.all(16),
-                child: Column(
-                  children: [
-                    // SaveStatusIndicator(status: saveStatus),
-
-                    // const SizedBox(height: 12),
-                    Expanded(
-                      child: TextField(
-                        controller: controller,
-                        expands: true,
-                        maxLines: null,
-                        minLines: null,
-                        keyboardType: TextInputType.multiline,
-                        textCapitalization: TextCapitalization.sentences,
-                        enableInteractiveSelection: true,
-                        onChanged: (_) {
-                          _onTextChanged();
-                        },
-                        decoration: const InputDecoration(
-                          hintText: 'Start writing your note...',
-                          border: InputBorder.none,
-                        ),
-                      ),
-                    ),
-                  ],
+                child: TextField(
+                  controller: controller,
+                  expands: true,
+                  maxLines: null,
+                  minLines: null,
+                  keyboardType: TextInputType.multiline,
+                  textCapitalization: TextCapitalization.sentences,
+                  enableInteractiveSelection: true,
+                  cursorColor: Theme.of(context).colorScheme.primary,
+                  style: const TextStyle(fontSize: 16, height: 1.5),
+                  onChanged: (_) => _onTextChanged(),
+                  decoration: const InputDecoration(
+                    hintText: 'Start writing your note...',
+                    border: InputBorder.none,
+                  ),
                 ),
               ),
       ),
