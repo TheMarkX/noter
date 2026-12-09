@@ -6,6 +6,7 @@ import 'package:pdf/widgets.dart' as pw;
 
 import 'package:noter/models/formatting_template.dart';
 import 'package:noter/utils/pdf_syntax_highlighter.dart';
+import 'package:noter/utils/pdf_font_registry.dart';
 
 class MarkdownDocumentStyles {
   final pw.EdgeInsets pageMargin;
@@ -25,30 +26,40 @@ class MarkdownToPdf {
   static MarkdownDocumentStyles getDocumentStyles(FormattingTemplate template) {
     return MarkdownDocumentStyles(
       pageMargin: pw.EdgeInsets.all(template.pageMargin),
+
       theme: pw.ThemeData.withFont(
-        base: _getFont(template.fontFamily, template.bodyFontWeight),
-        bold: _getFont(
-          template.fontFamily,
-          template.bodyFontWeight,
-          forceBold: true,
+        base: PdfFontRegistry.resolve(
+          family: template.fontFamily,
+          weightIndex: template.bodyFontWeight,
         ),
-        italic: _getFont(
-          template.fontFamily,
-          template.bodyFontWeight,
+
+        bold: PdfFontRegistry.resolve(
+          family: template.fontFamily,
+          weightIndex: 6, // w700
+        ),
+
+        italic: PdfFontRegistry.resolve(
+          family: template.fontFamily,
+          weightIndex: template.bodyFontWeight,
           italic: true,
         ),
-        boldItalic: _getFont(
-          template.fontFamily,
-          template.bodyFontWeight,
+
+        boldItalic: PdfFontRegistry.resolve(
+          family: template.fontFamily,
+          weightIndex: 6, // w700
           italic: true,
-          forceBold: true,
         ),
       ),
+
       titleStyle: pw.TextStyle(
+        font: PdfFontRegistry.resolve(
+          family: template.fontFamily,
+          weightIndex: template.headingFontWeight,
+        ),
         fontSize: template.h1FontSize + 4,
-        fontWeight: _pdfFontWeight(template.headingFontWeight),
         color: _pdfColor(template.headingColor),
       ),
+
       titleSpacing: template.headingSpacing,
     );
   }
@@ -280,15 +291,20 @@ class MarkdownToPdf {
     required _TemplateStyles styles,
     required CodeTheme codeTheme,
   }) {
+    // Find the <code> element inside the <pre> element.
     final codeElement = node.children
         ?.whereType<md.Element>()
         .where((element) => element.tag == 'code')
         .firstOrNull;
 
+    if (codeElement != null) {}
+
+    // Extract code text.
     final code = _plainText(
       codeElement ?? node,
     ).replaceFirst(RegExp(r'\n$'), '');
 
+    // Extract language.
     final classes = codeElement?.attributes['class'] ?? '';
 
     final match = RegExp(r'language-([a-zA-Z0-9_+#.-]+)').firstMatch(classes);
@@ -297,27 +313,38 @@ class MarkdownToPdf {
 
     final fontSize = template.bodyFontSize * 0.9;
 
-    final spans = language == null
-        ? [
-            pw.TextSpan(
-              text: code,
-              style: pw.TextStyle(
-                font: pw.Font.courier(),
-                fontSize: fontSize,
-                color: PdfColor(
-                  codeTheme.foreground.r,
-                  codeTheme.foreground.g,
-                  codeTheme.foreground.b,
-                ),
-              ),
-            ),
-          ]
-        : PdfSyntaxHighlighter.highlightCode(
-            code: code,
-            language: language,
-            theme: codeTheme,
+    // Generate syntax-highlighted spans.
+    final List<pw.InlineSpan> spans;
+
+    if (language == null) {
+      spans = [
+        pw.TextSpan(
+          text: code,
+          style: pw.TextStyle(
+            font: pw.Font.courier(),
             fontSize: fontSize,
-          );
+            color: PdfColor(
+              codeTheme.foreground.r,
+              codeTheme.foreground.g,
+              codeTheme.foreground.b,
+            ),
+          ),
+        ),
+      ];
+    } else {
+      spans = PdfSyntaxHighlighter.highlightCode(
+        code: code,
+        language: language,
+        theme: codeTheme,
+        fontSize: fontSize,
+      );
+
+      for (var i = 0; i < spans.length; i++) {
+        final span = spans[i];
+        if (span is pw.TextSpan) {
+        } else {}
+      }
+    }
 
     return pw.Container(
       width: double.infinity,
@@ -967,8 +994,11 @@ class _TemplateStyles {
 
       headingStyles: headingSizes.map((size) {
         return pw.TextStyle(
+          font: PdfFontRegistry.resolve(
+            family: template.fontFamily,
+            weightIndex: template.headingFontWeight,
+          ),
           fontSize: size,
-          fontWeight: MarkdownToPdf._pdfFontWeight(template.headingFontWeight),
           color: MarkdownToPdf._pdfColor(template.headingColor),
         );
       }).toList(),

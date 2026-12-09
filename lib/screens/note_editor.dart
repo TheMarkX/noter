@@ -780,8 +780,9 @@ class _NoteEditorState extends State<NoteEditor> {
   // ------------------------------------------------------------
   // BUILD
   // ------------------------------------------------------------
+
   Widget _buildOutputView(FormattingTemplate template) {
-    // Dark reading palette
+    // These colors belong to the app UI, not the actual document.
     const backgroundColor = Color(0xFF121212);
     const textColor = Color(0xFFE6E6E6);
     const headingColor = Color(0xFFFFFFFF);
@@ -800,13 +801,11 @@ class _NoteEditorState extends State<NoteEditor> {
           selectable: true,
           softLineBreak: true,
           styleSheet: MarkdownStyleSheet(
-            // Normal text
             p: template.bodyStyle.copyWith(
               color: textColor,
               height: template.lineHeight,
             ),
 
-            // Headings
             h1: template.h1Style.copyWith(color: headingColor),
             h2: template.h2Style.copyWith(color: headingColor),
             h3: template.h3Style.copyWith(color: headingColor),
@@ -814,7 +813,6 @@ class _NoteEditorState extends State<NoteEditor> {
             h5: template.h5Style.copyWith(color: headingColor),
             h6: template.h6Style.copyWith(color: headingColor),
 
-            // Blockquotes
             blockquote: TextStyle(
               fontFamily: template.fontFamily,
               fontSize: template.bodyFontSize,
@@ -823,7 +821,6 @@ class _NoteEditorState extends State<NoteEditor> {
               fontStyle: FontStyle.italic,
             ),
 
-            // Inline code
             code: TextStyle(
               fontFamily: 'monospace',
               fontSize: template.bodyFontSize * 0.9,
@@ -831,14 +828,13 @@ class _NoteEditorState extends State<NoteEditor> {
               backgroundColor: codeBackgroundColor,
             ),
 
-            // Fenced code blocks
             codeblockDecoration: BoxDecoration(
               color: codeBackgroundColor,
               borderRadius: BorderRadius.circular(8),
             ),
+
             codeblockPadding: const EdgeInsets.all(12),
 
-            // Horizontal dividers
             horizontalRuleDecoration: const BoxDecoration(
               border: Border(top: BorderSide(color: dividerColor, width: 1)),
             ),
@@ -862,11 +858,12 @@ class _NoteEditorState extends State<NoteEditor> {
         handleBack();
       },
       child: Scaffold(
-        backgroundColor: isOutputView ? const Color(0xFF121212) : null,
-        appBar: AppBar(
-          backgroundColor: isOutputView ? const Color(0xFF121212) : null,
+        backgroundColor: const Color(0xFF121212),
 
-          foregroundColor: isOutputView ? const Color(0xFFE6E6E6) : null,
+        appBar: AppBar(
+          backgroundColor: const Color(0xFF121212),
+          foregroundColor: const Color(0xFFE6E6E6),
+
           title: InkWell(
             borderRadius: BorderRadius.circular(8),
             onTap: isBusy ? null : renameFile,
@@ -959,10 +956,17 @@ class _NoteEditorState extends State<NoteEditor> {
                   textCapitalization: TextCapitalization.sentences,
                   enableInteractiveSelection: true,
                   cursorColor: Theme.of(context).colorScheme.primary,
-                  style: const TextStyle(fontSize: 16, height: 1.5),
+                  style: const TextStyle(
+                    fontSize: 16,
+                    height: 1.5,
+                    color: Color(0xFFE6E6E6),
+                  ),
                   onChanged: (_) => _onTextChanged(),
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     hintText: 'Start writing your note...',
+                    hintStyle: TextStyle(
+                      color: template?.secondary.withValues(alpha: 0.7),
+                    ),
                     border: InputBorder.none,
                   ),
                 ),

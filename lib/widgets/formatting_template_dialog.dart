@@ -55,68 +55,27 @@ class _FormattingTemplateDialogState extends State<FormattingTemplateDialog> {
   }
 
   Future<void> _loadTemplates() async {
-    final templates = await _service.getTemplates();
+    try {
+      final templates = await _service.getTemplates();
 
-    if (!mounted) return;
+      if (!mounted) return;
 
-    // Get the five actual built-in templates.
-    final builtInTemplates = templates
-        .where((template) => template.isBuiltIn)
-        .toList();
+      final builtInTemplates = templates
+          .where((template) => template.isBuiltIn)
+          .toList();
 
-    // Use Academic as the base for temporary placeholders.
-    final academicTemplate = builtInTemplates.firstWhere(
-      (template) => template.id == FormattingTemplateService.defaultTemplateId,
-    );
+      setState(() {
+        _templates = builtInTemplates;
+        _selectedId = FormattingTemplateService.defaultTemplateId;
+        _isLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
 
-    // Generate 10 temporary templates for dropdown testing.
-    final placeholderTemplates = List.generate(10, (index) {
-      final number = index + 1;
-
-      return FormattingTemplate(
-        id: 'placeholder_$number',
-        name: 'Placeholder $number',
-        description: 'Temporary template for dropdown testing.',
-        isBuiltIn: true,
-
-        fontFamily: academicTemplate.fontFamily,
-        bodyFontSize: academicTemplate.bodyFontSize,
-        h1FontSize: academicTemplate.h1FontSize,
-        h2FontSize: academicTemplate.h2FontSize,
-        h3FontSize: academicTemplate.h3FontSize,
-        h4FontSize: academicTemplate.h4FontSize,
-        h5FontSize: academicTemplate.h5FontSize,
-        h6FontSize: academicTemplate.h6FontSize,
-
-        bodyFontWeight: academicTemplate.bodyFontWeight,
-        headingFontWeight: academicTemplate.headingFontWeight,
-
-        backgroundColor: academicTemplate.backgroundColor,
-        textColor: academicTemplate.textColor,
-        headingColor: academicTemplate.headingColor,
-        primaryColor: academicTemplate.primaryColor,
-        secondaryColor: academicTemplate.secondaryColor,
-        accentColor: academicTemplate.accentColor,
-        quoteColor: academicTemplate.quoteColor,
-        codeBackgroundColor: academicTemplate.codeBackgroundColor,
-        codeTextColor: academicTemplate.codeTextColor,
-        dividerColor: academicTemplate.dividerColor,
-
-        paragraphSpacing: academicTemplate.paragraphSpacing,
-        headingSpacing: academicTemplate.headingSpacing,
-        lineHeight: academicTemplate.lineHeight,
-        pageMargin: academicTemplate.pageMargin,
-      );
-    });
-
-    setState(() {
-      _templates = [...builtInTemplates, ...placeholderTemplates];
-
-      // Academic remains selected by default.
-      _selectedId = FormattingTemplateService.defaultTemplateId;
-
-      _isLoading = false;
-    });
+      setState(() {
+        _isLoading = false;
+      });
+    }
   }
 
   @override
